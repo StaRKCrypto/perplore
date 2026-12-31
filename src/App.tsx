@@ -387,14 +387,14 @@ export default function App() {
                 key={id}
                 onClick={() => setTab(id)}
                 aria-current={tab === id ? "page" : undefined}
-                className={`flex items-center justify-center flex-1 sm:flex-none gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                className={`flex items-center justify-center flex-1 sm:flex-none gap-1.5 rounded-lg px-1.5 sm:px-3 py-1.5 text-xs font-medium transition ${
                   tab === id
                     ? "bg-[#C8FF00] text-black shadow-sm"
                     : "text-zinc-400 hover:bg-white/[0.05] hover:text-white"
                 }`}
               >
-                <Icon className="h-3.5 w-3.5" />
-                <span>{label}</span>
+                <Icon className="hidden h-3.5 w-3.5 sm:block" />
+                <span className="whitespace-nowrap">{label}</span>
               </button>
             ))}
           </nav>
@@ -772,6 +772,7 @@ export default function App() {
                     </label>
                     <textarea
                       id="review-question"
+                      value={question}
                       onChange={(e) => setQuestion(e.target.value)}
                       rows={2}
                       className="w-full rounded-xl border border-white/10 bg-[#08090B] px-3 py-2 text-xs text-white placeholder-zinc-500 focus:border-[#C8FF00]/60 focus:outline-none"

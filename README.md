@@ -5,6 +5,7 @@
 Built for **ContextCon: Remember Everything** (Challenge 07: **Show Your Work** · also competing for **Best Use of Shared Memory**).
 
 - **Live App:** [https://perplore.stark-bot.com](https://perplore.stark-bot.com) (Cloudflare Pages mirror: [https://perplore-stark.pages.dev](https://perplore-stark.pages.dev))
+- **Demo Video (2:50):** [Download the MP4](https://github.com/StaRKCrypto/perplore/releases/download/v1.0-contextcon/perplore-demo.mp4) · [Release page](https://github.com/StaRKCrypto/perplore/releases/tag/v1.0-contextcon)
 - **License:** MIT
 - **Safety:** Strictly **read-only** — zero wallet connections, zero signing, zero private keys, zero order execution, zero mock data.
 
@@ -17,9 +18,11 @@ Perpetual futures traders lose money in two invisible ways:
 2. **Stateless AI assistants forget everything:** Every new chat forgets your risk rules (*"never hold longs above 20% APR funding"*), yesterday's market regime, and your recurring behavioral leaks.
 
 **PerpLore** fixes this by giving three specialized agents a shared **Meko** context layer backed by YugabyteDB:
-- **Scout (`perplore-scout`)** pulls live Hyperliquid perps, cross-venue funding (Bybit, OKX, Binance), whale prints, and Polymarket macro odds — comparing live data against prior Meko market-regime memories.
+- **Scout (`perplore-scout`)** pulls live Hyperliquid perps, cross-venue funding from Hyperliquid and OKX, whale prints, and Polymarket macro odds — comparing live data against prior Meko market-regime memories.
 - **Journal (`perplore-journal`)** runs deterministic PnL, fee, funding, leverage, and tilt accounting on any public Hyperliquid `0x` address or client-parsed CSV ledger (Hyperliquid, Lighter, Nado, dYdX) — saving trader-stated rules and behavioral patterns into Meko.
 - **Coach (`perplore-coach`)** synthesizes Scout's live market state, Journal's accounting, and Meko's retrieved cross-session memories + Knowledge Base into an auditable verdict (`WITHIN_RULES`, `WATCH`, `CONFLICTS_WITH_RULES`, or `INSUFFICIENT_DATA`) with a plain-language **"Why This Review?"** evidence chain, memory citations, and downloadable Markdown audit report.
+
+On the live deployment, Hyperliquid and OKX provide live market data. Bybit and Binance are also queried, but currently show "Unavailable from edge"; reviews continue with the available sources.
 
 ---
 
@@ -32,7 +35,7 @@ flowchart LR
   O --> S[01 · Scout<br/>perplore-scout]
   O --> J[02 · Journal<br/>perplore-journal]
   O --> C[03 · Coach<br/>perplore-coach]
-  S --> HL[Read-Only Live Public APIs<br/>Hyperliquid · Bybit · OKX · Binance · Polymarket]
+  S --> HL[Read-Only Live Public APIs<br/>Hyperliquid · OKX · Polymarket]
   J --> HL
   S <--> M[(Meko Context Engine<br/>MCP Streamable HTTP + REST<br/>YugabyteDB Datapack)]
   J <--> M
@@ -60,12 +63,12 @@ Every review exercises Meko end-to-end over **MCP Streamable HTTP** (`https://mc
 
 ## Measured Results (Live Production on Hyperliquid Data)
 
-Across 11 live multi-agent reviews on real Hyperliquid public traders & markets:
-- **11 complete decision traces + 11 Markdown audit reports** stored as immutable Meko artifacts
-- **49 shared memories** + **1 indexed Knowledge Base guide (5 chunks)** active in the Meko datapack
-- **Meko-measured token savings:** **~39.3%** (`21,600+` tokens saved vs `55,000+` raw baseline reported by Meko `/metrics`)
-- **Live A/B Context Compression (`/api/compare`):** Retrieving top 5 Meko memories used **~189 context tokens** vs **~1,936 tokens** for a full-history dump (**90% smaller context** while preserving trader rule adherence)
-- **Checkpoint Resume:** Verified pausing before Coach and resuming cleanly from Meko state with zero duplicate Scout/Journal turns
+As of Dec 31, 2026, live multi-agent reviews on real Hyperliquid public traders & markets produced:
+- **13 complete decision traces + 13 Markdown audit reports** stored as Meko artifacts
+- **55 shared memories** + **1 indexed Knowledge Base guide (5 chunks)** active in the Meko datapack
+- **Meko-measured token savings:** **39.5%** (33,600 tokens saved out of an 85,000-token raw baseline reported by Meko `/metrics`)
+- **Earlier live A/B context comparison:** Retrieving top 5 Meko memories used **~189 context tokens** vs **~1,936 tokens** for a full-history dump across 49 memories (**90% smaller context**)
+- **Checkpoint Resume:** Verified pausing before Coach and resuming from Meko state without repeating Scout/Journal turns.
 
 ---
 

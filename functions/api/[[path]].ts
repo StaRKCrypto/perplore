@@ -63,9 +63,11 @@ function getLlm(env: Bindings): LlmConfig {
 app.get("/health", async (c) => {
   try {
     const meko = getMeko(c.env);
-    const [dp, metrics] = await Promise.all([
+    const [dp, metrics, memoryTotals, promotedTotals] = await Promise.all([
       meko.getDatapackInfo(),
       meko.getMetricsRest(),
+      meko.memoryGetAll({ conversationId: "perplore-memory-view", page: 1, pageSize: 1 }).catch(() => null),
+      meko.memoryGetAll({ conversationId: "perplore-memory-view", page: 1, pageSize: 1, promoted: true }).catch(() => null),
     ]);
     return c.json({
       ok: true,
@@ -77,10 +79,10 @@ app.get("/health", async (c) => {
         ? {
             id: dp.datapack_id,
             name: dp.datapack_name,
-            memoryCount: dp.memory_count ?? 0,
-            knowledgeCount: dp.knowledge_count ?? 0,
+            memoryCount: countValue(memoryTotals?.total) ?? countValue((metrics as any)?.data?.memory_chunk_count) ?? dp.memory_count ?? 0,
+            knowledgeCount: countValue((metrics as any)?.data?.kb_file_count) ?? dp.knowledge_count ?? 0,
             learningsCount: dp.learnings_count ?? 0,
-            collectiveMemoryCount: dp.collective_memory_count ?? 0,
+            collectiveMemoryCount: countValue(promotedTotals?.total) ?? dp.collective_memory_count ?? 0,
           }
         : null,
       metrics,
@@ -198,6 +200,20 @@ app.post("/compare", async (c) => {
   }
 });
 
+const countValue = (v: unknown): number | null =>
+  typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null;
+
+// The demo is public; keep Meko account details on the server.
+function publicMemory(m: any) {
+  const { user_email, user_name, user_id, ...rest } = m;
+  return {
+    ...rest,
+    id: m.id || m.memory_id || "",
+    text: m.text || m.memory || m.data || m.content || "",
+    agentId: m.agentId || m.agent_id || m.metadata?.writer || "meko",
+  };
+}
+
 app.get("/memories", async (c) => {
   try {
     const meko = getMeko(c.env);
@@ -209,11 +225,14 @@ app.get("/memories", async (c) => {
       convs?.data?.[0]?.id ||
       "perplore-memory-view";
 
-    const [dp, memRaw, searchQuality, selfLearning] = await Promise.all([
+    const [dp, memRaw, allRaw, promotedRaw, metrics, searchQuality, selfLearning] = await Promise.all([
       meko.getDatapackInfo(),
       q
         ? meko.memorySearch({ conversationId: firstConvId, agentId: "perplore-coach", query: q, limit: 25 })
-        : meko.memoryGetAll({ conversationId: firstConvId, pageSize: 50 }),
+        : meko.memoryGetAll({ conversationId: firstConvId, page: 1, pageSize: 100 }),
+      q ? meko.memoryGetAll({ conversationId: firstConvId, page: 1, pageSize: 1 }) : Promise.resolve(null),
+      meko.memoryGetAll({ conversationId: firstConvId, page: 1, pageSize: 1, promoted: true }).catch(() => null),
+      meko.getMetricsRest(),
       meko.getSearchQualityRest(),
       meko.selfLearningStatus(),
     ]);
@@ -224,16 +243,54 @@ app.get("/memories", async (c) => {
       memRaw?.results ||
       memRaw?.data ||
       (Array.isArray(memRaw) ? memRaw : []);
-    const list = (Array.isArray(rawList) ? rawList : []).map((m: any) => ({
-      ...m,
-      id: m.id || m.memory_id || "",
-      text: m.text || m.memory || m.data || m.content || "",
-      agentId: m.agentId || m.agent_id || m.metadata?.writer || "meko",
-    }));
+    let rawMemories: any[] = Array.isArray(rawList) ? [...rawList] : [];
+
+    if (!q) {
+      const pages = countValue(memRaw?.total_pages) ?? 1;
+      for (let page = 2; page <= Math.min(pages, 10); page++) {
+        const next = await meko.memoryGetAll({ conversationId: firstConvId, page, pageSize: 100 });
+        if (Array.isArray(next?.memories)) rawMemories.push(...next.memories);
+      }
+      const seen = new Set<string>();
+      rawMemories = rawMemories.filter((m) => {
+        const id = m.id || m.memory_id;
+        if (!id) return true;
+        if (seen.has(id)) return false;
+        seen.add(id);
+        return true;
+      });
+    }
+    const list = rawMemories.map(publicMemory);
+
+    // Meko's datapack summary can report stale zero counts. Use the actual listings and metrics.
+    const totals = q ? allRaw : memRaw;
+    const memoryCount =
+      countValue(totals?.total) ??
+      (Array.isArray(totals?.memories) ? totals.memories.length : list.length);
+    const promotedList = promotedRaw?.promoted_memories || promotedRaw?.memories;
+    const collectiveCount =
+      countValue(promotedRaw?.total) ??
+      (Array.isArray(promotedList) ? promotedList.length : countValue(dp?.collective_memory_count) ?? 0);
+    const knowledgeCount =
+      countValue((metrics as any)?.data?.kb_file_count) ??
+      countValue(dp?.knowledge_count) ?? 0;
 
     return c.json({
       ok: true,
-      datapack: dp,
+      datapack: dp
+        ? {
+            datapack_id: dp.datapack_id,
+            datapack_name: dp.datapack_name,
+            memory_count: memoryCount,
+            knowledge_count: knowledgeCount,
+            learnings_count: countValue(dp.learnings_count) ?? 0,
+            collective_memory_count: collectiveCount,
+          }
+        : {
+            memory_count: memoryCount,
+            knowledge_count: knowledgeCount,
+            collective_memory_count: collectiveCount,
+          },
       memories: list,
       searchQuality,
       selfLearning,

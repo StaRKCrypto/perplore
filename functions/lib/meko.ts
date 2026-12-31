@@ -290,12 +290,14 @@ export class MekoClient {
     conversationId: string;
     agentId?: string;
     pageSize?: number;
+    page?: number;
     promoted?: boolean;
   }) {
     const args: Record<string, unknown> = {
       conversation_id: input.conversationId,
       page_size: input.pageSize ?? 50,
     };
+    if (input.page !== undefined) args.page = input.page;
     if (input.agentId) args.agent_id = input.agentId;
     if (input.promoted !== undefined) args.promoted = input.promoted;
     return this.callTool("memory_get_all", args);
@@ -354,7 +356,14 @@ export class MekoClient {
   }
 
   async listArtifactsRest() {
-    return this.restGet<any>(`/datapacks/${this.datapackId}/artifacts`);
+    const items: any[] = [];
+    for (let page = 1; page <= 10; page++) {
+      const raw = await this.restGet<any>(`/datapacks/${this.datapackId}/artifacts?page=${page}&page_size=200`);
+      const batch = Array.isArray(raw?.data?.items) ? raw.data.items : Array.isArray(raw?.data) ? raw.data : Array.isArray(raw) ? raw : [];
+      items.push(...batch);
+      if (!raw?.data?.has_more || batch.length === 0) break;
+    }
+    return { data: { items } };
   }
 
   async getArtifactRest(contentHash: string) {

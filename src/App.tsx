@@ -1,5 +1,5 @@
 import { adminFetch } from "./lib/admin";
-import React, { useEffect, useState, useCallback } from "react";
+import React, { useEffect, useState, useCallback, useRef } from "react";
 import {
   Activity,
   Brain,
@@ -27,7 +27,7 @@ import { AgentStream } from "./components/AgentStream";
 import { MemoryView } from "./components/MemoryView";
 import { TracesView } from "./components/TracesView";
 import { parsePerpCsvToSummary } from "./lib/csv";
-import { downloadTextFile, fmtPrice, fmtUsd, shortAddr } from "./lib/format";
+import { downloadTextFile, fmtPrice, fmtUsd, shortAddr, fmtTimeLocal, reviewLabel } from "./lib/format";
 
 type Tab = "desk" | "memory" | "traces";
 type MobilePane = "account" | "graph" | "coach";
@@ -74,29 +74,39 @@ export default function App() {
   const [comparing, setComparing] = useState(false);
   const [toast, setToast] = useState<string>("");
 
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const accountRequest = useRef(0);
+  const [replayedAt, setReplayedAt] = useState<string | null>(null);
+  const [marketError, setMarketError] = useState(false);
   const showToast = (msg: string) => {
+    if (toastTimer.current) clearTimeout(toastTimer.current);
     setToast(msg);
-    setTimeout(() => setToast(""), 3500);
+    toastTimer.current = setTimeout(() => setToast(""), 3500);
   };
 
   const loadAccount = useCallback(async (addr: string) => {
     if (!/^0x[a-fA-F0-9]{40}$/.test(addr.trim())) {
-      setAccountError("Enter a valid public 0x address (42 chars).");
+      setAccountError("Enter a valid public 0x address (42 characters).");
       return;
     }
+    const request = ++accountRequest.current;
     setLoadingAccount(true);
     setAccountError("");
-    setAccountMode("hyperliquid");
     try {
-      const res = await fetch(`/api/account/${addr.trim()}`);
+      const res = await fetch("/api/account/" + addr.trim());
       const d: any = await res.json();
       if (!d.ok) throw new Error(d.error || "Failed to load account");
+      if (request !== accountRequest.current) return;
+      setAccountMode("hyperliquid");
+      setReplayedAt(null);
       setAccountSummary(d.summary);
       setAddressInput(addr.trim());
+      setActiveTrace(null);
+      setIsInterrupted(false);
     } catch (e: any) {
-      setAccountError(e?.message || "Could not load account");
+      if (request === accountRequest.current) setAccountError(e?.message || "Could not load account");
     } finally {
-      setLoadingAccount(false);
+      if (request === accountRequest.current) setLoadingAccount(false);
     }
   }, []);
 
@@ -129,40 +139,51 @@ export default function App() {
     }
   }, []);
 
-  // Initial boot: fetch health, live market + whale addresses, memories, and saved traces
+  // Load live markets independently so a slow memory-service response doesn't hold up prices.
   useEffect(() => {
+    let cancelled = false;
     (async () => {
       try {
-        const [hRes, mRes] = await Promise.all([fetch("/api/health"), fetch("/api/market")]);
-        const h: any = await hRes.json();
-        const m: any = await mRes.json();
-        if (h.ok) setHealth(h);
-        if (m.ok) {
-          setMarketRows(m.rows || []);
-          setMarketFetchedAt(m.fetchedAt || "");
-          setActiveAddresses(m.activeAddresses || []);
-          if (m.activeAddresses?.[0]?.address) {
-            loadAccount(m.activeAddresses[0].address);
-          }
-        }
+        const h: any = await (await fetch("/api/health")).json();
+        if (!cancelled && h.ok) setHealth(h);
       } catch {}
+    })();
+    (async () => {
+      try {
+        const m: any = await (await fetch("/api/market")).json();
+        if (!m.ok) throw new Error("Market data unavailable");
+        if (cancelled) return;
+        setMarketRows(m.rows || []);
+        setMarketFetchedAt(m.fetchedAt || "");
+        setActiveAddresses(m.activeAddresses || []);
+        if (accountRequest.current === 0 && m.activeAddresses?.[0]?.address) {
+          loadAccount(m.activeAddresses[0].address);
+        }
+      } catch {
+        if (!cancelled) setMarketError(true);
+      }
     })();
     loadMemories();
     loadTraces();
+    return () => { cancelled = true; };
   }, [loadAccount, loadMemories, loadTraces]);
 
   // Fetch cross-venue funding & Polymarket context whenever selectedCoin changes
   useEffect(() => {
+    let cancelled = false;
+    setCrossVenue([]);
+    setPolymarkets([]);
     (async () => {
       try {
-        const res = await fetch(`/api/market/${selectedCoin}`);
+        const res = await fetch("/api/market/" + selectedCoin);
         const d: any = await res.json();
-        if (d.ok) {
+        if (d.ok && !cancelled) {
           setCrossVenue(d.crossVenue || []);
           setPolymarkets(d.polymarket?.markets || []);
         }
       } catch {}
     })();
+    return () => { cancelled = true; };
   }, [selectedCoin]);
 
   function handleCsvFile(file: File) {
@@ -171,6 +192,11 @@ export default function App() {
     reader.onload = () => {
       try {
         const summary = parsePerpCsvToSummary(String(reader.result || ""), file.name);
+        ++accountRequest.current;
+        setLoadingAccount(false);
+        setReplayedAt(null);
+        setActiveTrace(null);
+        setIsInterrupted(false);
         setAccountSummary(summary);
         setAccountMode("csv");
         showToast(`Parsed ${summary.fillCount} fills from ${file.name}`);
@@ -182,6 +208,7 @@ export default function App() {
   }
 
   async function handleRunReview(resume = false) {
+    if (runningReview || loadingAccount) return;
     setRunningReview(true);
     setReviewError("");
     try {
@@ -221,12 +248,16 @@ export default function App() {
       setActiveTrace(d.trace);
       setIsInterrupted(d.status === "interrupted");
       if (d.status === "completed") {
+        if (d.trace?.accountSummary) {
+          setAccountSummary(d.trace.accountSummary);
+          setReplayedAt(null);
+        }
         setUserRule("");
-        showToast("Review completed & persisted to Meko");
+        showToast("Review saved");
         loadMemories();
         loadTraces();
       } else {
-        showToast("Run paused before Coach — ready to resume from Meko checkpoint");
+        showToast("Review paused before Coach. Resume when you're ready.");
       }
     } catch (e: any) {
       setReviewError(e?.message || "Review failed");
@@ -236,17 +267,46 @@ export default function App() {
   }
 
   async function handleReplayTrace(hash: string) {
+    if (runningReview) {
+      showToast("Wait for the current review to finish before opening a saved one.");
+      return;
+    }
     try {
-      const res = await fetch(`/api/traces/${encodeURIComponent(hash)}`);
+      const res = await fetch("/api/traces/" + encodeURIComponent(hash));
       const d: any = await res.json();
-      if (!d.ok || !d.json) throw new Error(d.error || "Could not parse trace");
-      setActiveTrace(d.json);
+      if (!d.ok || !d.json) throw new Error(d.error || "Could not load review");
+      const saved: ReviewTraceArtifact = d.json;
+      const auditName = "perplore-audit-" + String(saved.coin || "SOL").toLowerCase() + "-" + saved.runId.slice(0, 8) + ".md";
+      const audit = audits.find((a: any) => a.filename === auditName);
+      ++accountRequest.current;
+      setLoadingAccount(false);
+      setAccountError("");
+      setReviewError("");
+      setActiveTrace({
+        ...saved,
+        traceArtifactHash: saved.traceArtifactHash || hash,
+        auditReportHash: saved.auditReportHash || audit?.content_hash || audit?.hash,
+      });
+      if (saved.accountSummary) {
+        setAccountSummary(saved.accountSummary);
+        setReplayedAt(saved.createdAt);
+        if (saved.accountType === "csv_import") {
+          setAccountMode("csv");
+          setAddressInput("");
+        } else {
+          const addr = saved.accountLabel || saved.accountSummary.accountLabel || "";
+          setAccountMode("hyperliquid");
+          setAddressInput(/^0x[a-fA-F0-9]{40}$/.test(addr) ? addr : "");
+        }
+      }
+      setQuestion(saved.question || "Review exposure against trader rules");
       setIsInterrupted(false);
-      setSelectedCoin(d.json.coin || "SOL");
+      setSelectedCoin(saved.coin || "SOL");
+      setMobilePane("coach");
       setTab("desk");
-      showToast(`Replayed trace ${d.json.runId?.slice(0, 8)} from Meko`);
-    } catch (e: any) {
-      showToast(e?.message || "Replay failed");
+      window.scrollTo({ top: 0, behavior: "auto" });
+    } catch {
+      showToast("Couldn't open this saved review. The memory service may be busy; try again in a moment.");
     }
   }
 
@@ -256,7 +316,7 @@ export default function App() {
       const d: any = await res.json();
       if (!d.ok || !d.raw) throw new Error(d.error || "Audit not found");
       downloadTextFile(`perplore-audit-${hash.slice(0, 10)}.md`, d.raw, "text/markdown;charset=utf-8");
-      showToast("Downloaded Meko Audit Report (.md)");
+      showToast("Audit report downloaded");
     } catch (e: any) {
       showToast(e?.message || "Download failed");
     }
@@ -292,7 +352,7 @@ export default function App() {
     <div className="min-h-screen bg-[#08090B] bg-grid-obsidian text-zinc-100">
       {/* Top Navigation */}
       <header className="sticky top-0 z-30 border-b border-white/[0.08] bg-[#08090B]/90 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-3 px-4 py-3">
+        <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-2.5 sm:flex-nowrap md:py-3">
           <div className="flex items-center gap-3">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#C8FF00]/40 bg-[#C8FF00]/10 shadow-[0_0_24px_rgba(200,255,0,0.16)]">
               <Brain className="h-5 w-5 text-[#C8FF00]" />
@@ -300,7 +360,7 @@ export default function App() {
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="font-display text-base font-bold tracking-tight text-white">PerpLore</h1>
-                <span className="rounded-full border border-amber-400/35 bg-amber-500/10 px-2 py-0.5 font-mono-num text-[10px] font-medium text-amber-300">
+                <span className="hidden whitespace-nowrap sm:inline-block rounded-full border border-amber-400/35 bg-amber-500/10 px-2 py-0.5 font-mono-num text-[10px] font-medium text-amber-300">
                   MEKO SHARED MEMORY
                 </span>
               </div>
@@ -310,8 +370,12 @@ export default function App() {
             </div>
           </div>
 
+          <span className="flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-[11px] text-emerald-300 sm:hidden">
+            <ShieldCheck className="h-3.5 w-3.5" /> Read-only
+          </span>
+
           {/* View Switcher */}
-          <nav className="flex items-center gap-1 rounded-xl border border-white/[0.08] bg-white/[0.02] p-1">
+          <nav aria-label="Main navigation" className="flex w-full items-center gap-1 rounded-xl border border-white/[0.08] bg-white/[0.02] p-1 sm:w-auto">
             {(
               [
                 { id: "desk", label: "Review Desk", Icon: Layers },
@@ -322,14 +386,15 @@ export default function App() {
               <button
                 key={id}
                 onClick={() => setTab(id)}
-                className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                aria-current={tab === id ? "page" : undefined}
+                className={`flex items-center justify-center flex-1 sm:flex-none gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
                   tab === id
                     ? "bg-[#C8FF00] text-black shadow-sm"
                     : "text-zinc-400 hover:bg-white/[0.05] hover:text-white"
                 }`}
               >
                 <Icon className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">{label}</span>
+                <span>{label}</span>
               </button>
             ))}
           </nav>
@@ -342,7 +407,7 @@ export default function App() {
             </span>
             {health?.mekoConnected && (
               <span className="font-mono-num rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-1 text-zinc-300">
-                {health.llmModel}
+                {health.llmModel === "sarvam-105b-conversations" ? "Sarvam 105B" : health.llmModel}
               </span>
             )}
           </div>
@@ -355,11 +420,12 @@ export default function App() {
         selectedCoin={selectedCoin}
         onSelectCoin={setSelectedCoin}
         fetchedAt={marketFetchedAt}
+        error={marketError}
       />
 
       {/* Toast Notification */}
       {toast && (
-        <div className="fixed bottom-4 right-4 z-50 rounded-xl border border-[#C8FF00]/40 bg-[#10131A]/95 px-4 py-2.5 text-xs font-medium text-[#C8FF00] shadow-2xl backdrop-blur">
+        <div role="status" className="fixed bottom-4 right-4 left-4 sm:left-auto z-50 rounded-xl border border-[#C8FF00]/40 bg-[#10131A]/95 px-4 py-2.5 text-xs font-medium text-[#C8FF00] shadow-2xl backdrop-blur">
           {toast}
         </div>
       )}
@@ -413,14 +479,17 @@ export default function App() {
                 <div className="flex gap-1.5">
                   <input
                     type="text"
+                    aria-label="Public Hyperliquid address"
                     value={addressInput}
                     onChange={(e) => setAddressInput(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === "Enter" && !loadingAccount && !runningReview) loadAccount(addressInput); }}
                     placeholder="0x… public Hyperliquid address"
                     className="min-w-0 flex-1 rounded-xl border border-white/10 bg-[#08090B] px-3 py-2 font-mono-num text-[11px] text-white placeholder-zinc-500 focus:border-violet-400/60 focus:outline-none"
                   />
                   <button
                     onClick={() => loadAccount(addressInput)}
-                    disabled={loadingAccount}
+                    disabled={loadingAccount || runningReview}
+                    aria-label="Load account"
                     className="rounded-xl border border-white/15 bg-white/[0.06] px-3 py-2 text-xs font-medium text-white hover:bg-white/[0.12] disabled:opacity-50"
                   >
                     {loadingAccount ? <RefreshCw className="h-3.5 w-3.5 animate-spin" /> : "Load"}
@@ -459,10 +528,26 @@ export default function App() {
                     <div className="flex items-center justify-between text-[11px]">
                       <span className="flex items-center gap-1.5 text-zinc-400">
                         <FileSpreadsheet className="h-3.5 w-3.5 text-violet-400" />
-                        {accountMode === "csv" ? accountSummary.source : "30d Hyperliquid Ledger"}
+                        {replayedAt ? "Account at time of review" : accountMode === "csv" ? accountSummary.source : "30d Hyperliquid Ledger"}
                       </span>
                       <span className="font-mono-num text-zinc-500">{accountSummary.fillCount} fills</span>
                     </div>
+
+                    {replayedAt && (
+                      <div className="rounded-xl border border-violet-400/25 bg-violet-500/[0.07] p-2.5 text-[11px] leading-relaxed text-violet-100">
+                        Saved review from {fmtTimeLocal(replayedAt)}.{" "}
+                        {accountMode === "hyperliquid" && addressInput && (
+                          <button
+                            type="button"
+                            disabled={loadingAccount || runningReview}
+                            onClick={() => loadAccount(addressInput)}
+                            className="underline underline-offset-2 hover:text-white"
+                          >
+                            Load current account
+                          </button>
+                        )}
+                      </div>
+                    )}
 
                     <div className="grid grid-cols-2 gap-2">
                       <div className="rounded-xl bg-[#08090B] p-2.5">
@@ -503,7 +588,7 @@ export default function App() {
                     {accountSummary.openPositions.length > 0 && (
                       <div>
                         <div className="mb-1.5 text-[10px] font-medium uppercase tracking-wider text-zinc-500">
-                          Live Open Positions ({accountSummary.openPositions.length})
+                          {replayedAt ? "Open Positions at Review" : "Live Open Positions"} ({accountSummary.openPositions.length})
                         </div>
                         <div className="space-y-1.5">
                           {accountSummary.openPositions.slice(0, 4).map((p) => (
@@ -530,16 +615,31 @@ export default function App() {
                             </div>
                           ))}
                         </div>
+                        {accountSummary.openPositions.length > 4 && (
+                          <details className="mt-1.5 text-[11px] text-zinc-400">
+                            <summary className="cursor-pointer py-1 hover:text-white">
+                              Show {accountSummary.openPositions.length - 4} more positions
+                            </summary>
+                            <div className="mt-1 max-h-64 space-y-1 overflow-y-auto">
+                              {accountSummary.openPositions.slice(4).map((p, i) => (
+                                <div key={p.coin + p.side + i} className="flex items-center justify-between rounded-lg border border-white/[0.07] px-2.5 py-1.5">
+                                  <span>{p.coin} {p.side} {p.leverage}x</span>
+                                  <span className="font-mono-num">{fmtUsd(p.notionalUsd, true)}</span>
+                                </div>
+                              ))}
+                            </div>
+                          </details>
+                        )}
                       </div>
                     )}
 
                     {/* Behavioral Flags */}
                     {accountSummary.behavioralFlags.length > 0 && (
                       <div className="rounded-xl border border-amber-500/25 bg-amber-500/[0.06] p-2.5 text-[11px] text-amber-200">
-                        <div className="mb-1 font-semibold text-amber-300">Deterministic Flags</div>
+                        <div className="mb-1 font-semibold text-amber-300">Things to check</div>
                         <ul className="list-disc space-y-0.5 pl-4">
                           {accountSummary.behavioralFlags.map((fl, i) => (
-                            <li key={i}>{fl}</li>
+                            <li key={i}>{fl.replace(/[$]([0-9]+(?:[.][0-9]+)?)/g, (_, n) => fmtUsd(Number(n)))}</li>
                           ))}
                         </ul>
                       </div>
@@ -555,10 +655,10 @@ export default function App() {
                     <Activity className="h-4 w-4 text-sky-400" />
                     <h2 className="font-display text-sm font-semibold text-white">{selectedCoin} Cross-Venue Funding</h2>
                   </div>
-                  {selectedRow && <span className="font-mono-num text-xs text-zinc-300">{fmtPrice(selectedRow.markPx)}</span>}
+                  {selectedRow && selectedRow.coin === selectedCoin && <span className="font-mono-num text-xs text-zinc-300">{fmtPrice(selectedRow.markPx)}</span>}
                 </div>
                 <div className="space-y-1.5">
-                  {crossVenue.map((v) => (
+                  {crossVenue.filter((v) => v.available && v.fundingAprPct !== null).map((v) => (
                     <div
                       key={v.venue}
                       className="flex items-center justify-between rounded-lg bg-[#08090B] px-2.5 py-1.5 text-xs"
@@ -580,10 +680,16 @@ export default function App() {
                   ))}
                 </div>
 
+                {crossVenue.some((v) => !v.available || v.fundingAprPct === null) && (
+                  <p className="mt-2 text-[11px] leading-relaxed text-zinc-400">
+                    {crossVenue.filter((v) => !v.available || v.fundingAprPct === null).map((v) => v.venue).join(" and ")} data is currently unavailable here. Reviews use the exchanges listed above.
+                  </p>
+                )}
+
                 {polymarkets.length > 0 && (
                   <div className="mt-3 border-t border-white/[0.08] pt-3">
                     <div className="mb-1.5 text-[10px] font-medium uppercase tracking-wider text-zinc-500">
-                      Polymarket Live Context
+                      Polymarket
                     </div>
                     <div className="space-y-1.5">
                       {polymarkets.slice(0, 2).map((pm, i) => (
@@ -603,14 +709,14 @@ export default function App() {
 
             {/* CENTER COLUMN: Shared Memory Graph & Evidence Chain */}
             <section className={`space-y-4 lg:col-span-5 ${mobilePane === "graph" ? "block" : "hidden lg:block"}`}>
-              <MemoryGraph trace={activeTrace} liveMemories={memories} running={runningReview} />
+              <MemoryGraph key={activeTrace ? activeTrace.runId + ":" + activeTrace.createdAt : "initial"} trace={activeTrace} liveMemories={memories} running={runningReview} />
 
               {/* Recent Saved Traces Quick Strip */}
               {traces.length > 0 && (
                 <div className="panel-card rounded-2xl p-4">
                   <div className="mb-2.5 flex items-center justify-between">
                     <h3 className="font-display text-xs font-semibold uppercase tracking-wider text-zinc-300">
-                      Recent Meko Decision Traces ({traces.length})
+                      Recent saved reviews ({traces.length})
                     </h3>
                     <button onClick={() => setTab("traces")} className="text-[11px] text-[#C8FF00] hover:underline">
                       View All →
@@ -625,8 +731,8 @@ export default function App() {
                           onClick={() => handleReplayTrace(hash)}
                           className="flex items-center justify-between rounded-xl border border-white/[0.07] bg-[#08090B] px-3 py-2 text-left text-[11px] hover:border-[#C8FF00]/40"
                         >
-                          <span className="truncate font-mono-num text-zinc-200">{t.filename}</span>
-                          <span className="ml-2 shrink-0 text-[10px] text-[#C8FF00]">Replay</span>
+                          <span className="truncate text-zinc-200">{reviewLabel(t.filename)}</span>
+                          <span className="ml-2 shrink-0 text-[10px] text-[#C8FF00]">Open</span>
                         </button>
                       );
                     })}
@@ -644,11 +750,12 @@ export default function App() {
                     <h2 className="font-display text-sm font-semibold text-white">Run Scout → Journal → Coach</h2>
                   </div>
                   <select
+                    aria-label="Market to review"
                     value={selectedCoin}
                     onChange={(e) => setSelectedCoin(e.target.value)}
                     className="rounded-lg border border-white/15 bg-[#08090B] px-2.5 py-1 font-mono-num text-xs font-semibold text-white focus:border-[#C8FF00]/60 focus:outline-none"
                   >
-                    {(marketRows.length ? marketRows.slice(0, 20).map((r) => r.coin) : ["BTC", "ETH", "SOL", "HYPE"]).map(
+                    {Array.from(new Set([...(marketRows.length ? marketRows.slice(0, 20).map((r) => r.coin) : ["BTC", "ETH", "SOL", "HYPE"]), selectedCoin])).map(
                       (c) => (
                         <option key={c} value={c}>
                           {c}
@@ -660,11 +767,11 @@ export default function App() {
 
                 <div className="space-y-2.5">
                   <div>
-                    <label className="mb-1 block text-[10px] font-medium uppercase tracking-wider text-zinc-400">
+                    <label htmlFor="review-question" className="mb-1 block text-[10px] font-medium uppercase tracking-wider text-zinc-400">
                       Review Question
                     </label>
                     <textarea
-                      value={question}
+                      id="review-question"
                       onChange={(e) => setQuestion(e.target.value)}
                       rows={2}
                       className="w-full rounded-xl border border-white/10 bg-[#08090B] px-3 py-2 text-xs text-white placeholder-zinc-500 focus:border-[#C8FF00]/60 focus:outline-none"
@@ -672,11 +779,12 @@ export default function App() {
                   </div>
 
                   <div>
-                    <label className="mb-1 block text-[10px] font-medium uppercase tracking-wider text-zinc-400">
-                      Optional: Teach Journal a New Rule (Persists in Meko Across Sessions)
+                    <label htmlFor="review-rule" className="mb-1 block text-[10px] font-medium uppercase tracking-wider text-zinc-400">
+                      Add a trading rule (optional)
                     </label>
                     <input
                       type="text"
+                      id="review-rule"
                       value={userRule}
                       onChange={(e) => setUserRule(e.target.value)}
                       placeholder='e.g. "I avoid holding longs when annualized funding is above 30%"'
@@ -696,29 +804,33 @@ export default function App() {
                     </label>
                   </div>
 
-                  {reviewError && <p className="text-xs text-rose-400">{reviewError}</p>}
+                  {reviewError && <p role="alert" className="text-xs text-rose-400">{reviewError}</p>}
 
                   <button
                     onClick={() => handleRunReview(false)}
-                    disabled={runningReview}
+                    disabled={runningReview || loadingAccount}
                     className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#C8FF00] px-4 py-2.5 text-xs font-bold text-black shadow-[0_0_24px_rgba(200,255,0,0.2)] transition hover:bg-[#d8ff4d] disabled:opacity-50"
                   >
                     {runningReview ? (
                       <>
                         <RefreshCw className="h-4 w-4 animate-spin" />
-                        Agents Running & Syncing Meko…
+                        Reviewing…
                       </>
                     ) : (
                       <>
                         <Play className="h-4 w-4 fill-current" />
-                        Run Multi-Agent Review
+                        Run review
                       </>
                     )}
                   </button>
+                  <p className="text-[11px] leading-relaxed text-zinc-400">
+                    This is a shared public demo. Your review, account details, and any rules you add will be visible to other visitors. To keep a private journal, run your own copy.
+                  </p>
                 </div>
               </div>
 
               <AgentStream
+                key={activeTrace ? activeTrace.runId : "initial"}
                 trace={activeTrace}
                 interrupted={isInterrupted}
                 onResume={() => handleRunReview(true)}
@@ -806,6 +918,13 @@ export default function App() {
               className="text-zinc-300 underline hover:text-[#C8FF00]"
             >
               GitHub (MIT)
+            </a>
+            {" · "}
+            <a
+              href="https://stark-bot.com/blog/perplore-shared-memory-perp-journal.html"
+              className="text-zinc-300 underline hover:text-[#C8FF00]"
+            >
+              How it works
             </a>
           </span>
         </div>

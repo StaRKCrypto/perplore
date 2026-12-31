@@ -1,7 +1,7 @@
 import React from "react";
 import type { ComparisonResult } from "../types";
 import { Download, PlayCircle, Scale, FileText, RefreshCw } from "lucide-react";
-import { fmtTimeLocal } from "../lib/format";
+import { fmtTimeLocal, reviewLabel } from "../lib/format";
 
 interface Props {
   traces: any[];
@@ -37,10 +37,10 @@ export const TracesView: React.FC<Props> = ({
             </div>
             <div>
               <h2 className="font-display text-sm font-semibold text-white">
-                On-Demand Benchmark: With Meko Shared Memory vs Stateless Baseline
+                Compare reviews with and without memory
               </h2>
               <p className="text-xs text-zinc-400">
-                Runs the exact same live market & account inputs with Meko retrieval vs stateless prompt
+                Uses the same live market and account data for both reviews.
               </p>
             </div>
           </div>
@@ -49,7 +49,7 @@ export const TracesView: React.FC<Props> = ({
             disabled={comparing}
             className="rounded-xl bg-[#C8FF00] px-4 py-2 text-xs font-semibold text-black hover:bg-[#d8ff4d] disabled:opacity-50"
           >
-            {comparing ? "Running Side-by-Side…" : "Run Live A/B Comparison"}
+            {comparing ? "Running Side-by-Side…" : "Compare with and without memory"}
           </button>
         </div>
 
@@ -105,10 +105,10 @@ export const TracesView: React.FC<Props> = ({
         <div className="mb-4 flex items-center justify-between">
           <div>
             <h2 className="font-display text-sm font-semibold text-white">
-              Meko Decision Trace Artifacts ({traces.length})
+              Saved reviews ({traces.length})
             </h2>
             <p className="text-xs text-zinc-400">
-              Immutable decision traces & downloadable audit reports persisted in Meko via artifact_put
+              Open a past review to see what each agent read and wrote, or download its audit report.
             </p>
           </div>
           <button
@@ -122,7 +122,7 @@ export const TracesView: React.FC<Props> = ({
         <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
           {traces.length === 0 ? (
             <div className="col-span-full py-8 text-center text-xs text-zinc-500">
-              No saved trace artifacts yet. Run a review in the Review Desk to create your first Meko trace.
+              No saved reviews yet. Run a review in the Review Desk and it will appear here.
             </div>
           ) : (
             traces.map((t: any) => {
@@ -136,7 +136,7 @@ export const TracesView: React.FC<Props> = ({
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0">
                       <FileText className="h-4 w-4 shrink-0 text-amber-400" />
-                      <span className="truncate font-mono-num text-xs font-medium text-zinc-100">{fn}</span>
+                      <span title={fn} className="truncate text-xs font-medium text-zinc-100">{reviewLabel(fn)}</span>
                     </div>
                   </div>
                   <div className="mt-1.5 font-mono-num text-[10px] text-zinc-500">
@@ -148,7 +148,7 @@ export const TracesView: React.FC<Props> = ({
                       className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-white/[0.07] px-2.5 py-1.5 text-[11px] font-medium text-white hover:bg-white/[0.14]"
                     >
                       <PlayCircle className="h-3.5 w-3.5 text-[#C8FF00]" />
-                      Replay in Desk
+                      Open review
                     </button>
                     {matchingAudit && (
                       <button
@@ -156,7 +156,7 @@ export const TracesView: React.FC<Props> = ({
                         className="flex items-center gap-1 rounded-lg border border-white/10 px-2.5 py-1.5 text-[11px] text-zinc-300 hover:bg-white/[0.06]"
                         title="Download Audit Report (.md)"
                       >
-                        <Download className="h-3.5 w-3.5" /> .md
+                        <Download className="h-3.5 w-3.5" /> Report
                       </button>
                     )}
                   </div>

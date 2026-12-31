@@ -7,9 +7,10 @@ interface Props {
   selectedCoin: string;
   onSelectCoin: (coin: string) => void;
   fetchedAt?: string;
+  error?: boolean;
 }
 
-export const MarketStrip: React.FC<Props> = ({ rows, selectedCoin, onSelectCoin, fetchedAt }) => {
+export const MarketStrip: React.FC<Props> = ({ rows, selectedCoin, onSelectCoin, fetchedAt, error }) => {
   const top = rows.slice(0, 10);
   return (
     <div className="border-b border-white/[0.08] bg-[#0A0C10]/90 backdrop-blur-md">
@@ -19,7 +20,7 @@ export const MarketStrip: React.FC<Props> = ({ rows, selectedCoin, onSelectCoin,
           <span>Hyperliquid Live</span>
         </div>
         {top.length === 0 ? (
-          <span className="text-xs text-zinc-500">Connecting to live Hyperliquid perp markets…</span>
+          <span className="whitespace-nowrap text-xs text-zinc-500">{error ? "Market data unavailable. Reload to try again." : "Loading Hyperliquid markets…"}</span>
         ) : (
           top.map((r) => {
             const active = r.coin === selectedCoin;
@@ -51,7 +52,7 @@ export const MarketStrip: React.FC<Props> = ({ rows, selectedCoin, onSelectCoin,
                   }`}
                   title="Annualized funding rate"
                 >
-                  {r.fundingAprPct >= 0 ? "+" : ""}
+                  funding {r.fundingAprPct >= 0 ? "+" : ""}
                   {r.fundingAprPct.toFixed(1)}% APR
                 </span>
                 <span className="hidden font-mono-num text-[10px] text-zinc-500 sm:inline">
@@ -63,7 +64,7 @@ export const MarketStrip: React.FC<Props> = ({ rows, selectedCoin, onSelectCoin,
         )}
         {fetchedAt && (
           <span className="ml-auto hidden shrink-0 font-mono-num text-[10px] text-zinc-500 xl:inline">
-            Updated {new Date(fetchedAt).toLocaleTimeString("en-IN", { hour12: false })} IST
+            Updated {new Date(fetchedAt).toLocaleTimeString("en-IN", { hour12: false, timeZone: "Asia/Kolkata" })} IST
           </span>
         )}
       </div>

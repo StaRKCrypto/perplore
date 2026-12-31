@@ -56,7 +56,7 @@ export const AgentStream: React.FC<Props> = ({ trace, interrupted, onResume, res
   if (!trace) {
     return (
       <div className="panel-card rounded-2xl p-6 text-center">
-        <p className="font-display text-sm font-semibold text-white">Ready for Multi-Agent Review</p>
+        <p className="font-display text-sm font-semibold text-white">Check a position against your rules</p>
         <p className="mt-1.5 text-xs leading-relaxed text-zinc-400">
           Pick any live Hyperliquid trader or import your CSV ledger, enter a question or trading rule, and run{" "}
           <span className="text-sky-300">Scout</span> → <span className="text-violet-300">Journal</span> →{" "}
@@ -93,7 +93,7 @@ export const AgentStream: React.FC<Props> = ({ trace, interrupted, onResume, res
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-400/40 bg-black/40 p-3 text-xs text-amber-200">
             <div className="flex items-center gap-2">
               <AlertTriangle className="h-4 w-4 shrink-0 text-amber-400" />
-              <span>Run paused mid-pipeline. Completed steps are checkpointed in Meko with idempotent seeds.</span>
+              <span>Paused before Coach. Scout and Journal have saved their work, and resuming will continue from there.</span>
             </div>
             <button
               onClick={onResume}
@@ -128,8 +128,8 @@ export const AgentStream: React.FC<Props> = ({ trace, interrupted, onResume, res
                 <p className="mt-1 leading-relaxed text-zinc-300">{f.detail}</p>
                 <div className="mt-2 flex flex-wrap gap-1.5 font-mono-num text-[10px]">
                   {f.citedMemoryIds.map((id) => (
-                    <span key={id} className="rounded bg-amber-500/15 px-1.5 py-0.5 text-amber-300">
-                      mem:{id.slice(0, 12)}
+                    <span key={id} title={id} className="rounded bg-amber-500/15 px-1.5 py-0.5 text-amber-300">
+                      memory {id.length > 16 ? id.slice(0, 8) + "…" + id.slice(-4) : id}
                     </span>
                   ))}
                   {f.citedMetrics.map((m, mi) => (
@@ -152,7 +152,7 @@ export const AgentStream: React.FC<Props> = ({ trace, interrupted, onResume, res
                 className="flex items-center gap-1.5 rounded-lg border border-white/15 bg-black/40 px-2.5 py-1.5 text-[11px] font-medium text-white hover:bg-black/70"
               >
                 <Download className="h-3.5 w-3.5 text-[#C8FF00]" />
-                Audit Report (.md from Meko)
+                Download audit report
               </button>
             )}
             <button
@@ -184,7 +184,8 @@ export const AgentStream: React.FC<Props> = ({ trace, interrupted, onResume, res
           return (
             <div key={s.seed} className={`rounded-xl border p-3 transition ${AGENT_COLORS[s.agent] || "border-white/10"}`}>
               <button
-                onClick={() => setOpenStep(isOpen ? null : s.seed)}
+                aria-expanded={isOpen}
+              onClick={() => setOpenStep(isOpen ? null : s.seed)}
                 className="flex w-full items-center justify-between gap-2 text-left"
               >
                 <div className="flex items-center gap-2">
@@ -211,12 +212,12 @@ export const AgentStream: React.FC<Props> = ({ trace, interrupted, onResume, res
                     <span className="font-semibold text-zinc-400">Plan: </span>
                     {s.plan}
                   </div>
-                  <div className="font-mono-num text-[10px] text-zinc-400">
+                  <div className="break-all font-mono-num text-[10px] text-zinc-400">
                     Conv: {s.conversationId} · Seed: {s.seed} · Model: {s.model}
                   </div>
                   {s.memoriesWritten.length > 0 && (
                     <div className="rounded-lg bg-black/40 p-2">
-                      <div className="mb-1 text-[10px] font-semibold uppercase text-amber-300">Meko Memory Mutation</div>
+                      <div className="mb-1 text-[10px] font-semibold uppercase text-amber-300">Saved to Meko</div>
                       {s.memoriesWritten.map((m) => (
                         <div key={m.id} className="text-[11px] text-zinc-200">
                           <span className="font-mono-num text-[#C8FF00]">[{m.action.toUpperCase()}]</span> {m.text}

@@ -94,11 +94,11 @@ export const MemoryView: React.FC<Props> = ({
       {/* Datapack Stats Strip */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <div className="panel-card rounded-xl p-3.5">
-          <div className="text-[11px] text-zinc-400">Meko Datapack</div>
+          <div className="text-[11px] text-zinc-400">Memory storage</div>
           <div className="mt-1 font-display text-sm font-semibold text-white truncate">
-            {datapack?.datapack_name || "meko_default_datapack"}
+            Shared Meko memory
           </div>
-          <div className="font-mono-num text-[10px] text-zinc-500">{datapack?.datapack_id?.slice(0, 18) || "connected"}</div>
+          <div className="text-[10px] text-zinc-500">Scout, Journal & Coach</div>
         </div>
         <div className="panel-card rounded-xl p-3.5">
           <div className="text-[11px] text-zinc-400">Shared Memories</div>
@@ -113,7 +113,7 @@ export const MemoryView: React.FC<Props> = ({
           </div>
         </div>
         <div className="panel-card rounded-xl p-3.5">
-          <div className="text-[11px] text-zinc-400">Promoted Collective</div>
+          <div className="text-[11px] text-zinc-400">Promoted lessons</div>
           <div className="mt-1 font-mono-num text-xl font-bold text-amber-300">
             {datapack?.collective_memory_count ?? 0}
           </div>
@@ -124,7 +124,7 @@ export const MemoryView: React.FC<Props> = ({
         <span>
           {isAdmin
             ? "Admin access enabled for this browser tab."
-            : "Read-only demo: shared memories can't be added, edited, promoted, or deleted directly. You can still browse memories and run reviews."}
+            : "This public memory is shared by all visitors. Editing existing memories is restricted to the site owner. New reviews still save their own memories here."}
         </span>
         {isAdmin ? (
           <button type="button" onClick={lockAdmin} className="text-zinc-300 underline hover:text-white">
@@ -193,7 +193,8 @@ export const MemoryView: React.FC<Props> = ({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && onRefresh(query)}
-            placeholder="Semantic memory_search across Scout, Journal & Coach…"
+            aria-label="Search memories"
+            placeholder="Search what Scout, Journal & Coach remember…"
             className="w-full rounded-xl border border-white/10 bg-[#0E1015] py-2 pl-9 pr-3 text-xs text-white placeholder-zinc-500 focus:border-amber-400/50 focus:outline-none"
           />
         </div>
@@ -223,7 +224,7 @@ export const MemoryView: React.FC<Props> = ({
       <div className="grid gap-3 md:grid-cols-2">
         {filtered.length === 0 ? (
           <div className="panel-card col-span-full rounded-2xl p-8 text-center text-xs text-zinc-400">
-            No memories match this filter yet. Run a review or add a trader rule above to populate Meko.
+            {loading ? "Loading memories…" : "No memories match this search or filter."}
           </div>
         ) : (
           filtered.map((m) => {
@@ -246,7 +247,7 @@ export const MemoryView: React.FC<Props> = ({
                               : "bg-[#C8FF00]/15 text-[#C8FF00]"
                         }`}
                       >
-                        {writer}
+                        {writer === "perplore-scout" ? "Scout" : writer === "perplore-journal" ? "Journal" : writer === "perplore-coach" ? "Coach" : writer}
                       </span>
                       {m.metadata?.kind && (
                         <span className="rounded bg-white/[0.06] px-1.5 py-0.5 font-mono-num text-[10px] text-zinc-300">
@@ -294,7 +295,7 @@ export const MemoryView: React.FC<Props> = ({
                 </div>
 
                 <div className="mt-3 flex items-center justify-between border-t border-white/[0.06] pt-2.5 text-[10px] text-zinc-500">
-                  <span className="font-mono-num">ID: {id.slice(0, 14)}</span>
+                  <span className="font-mono-num" title={id}>ID: {id.length > 14 ? id.slice(0, 8) + "…" + id.slice(-4) : id}</span>
 {isAdmin && (
                   <div className="flex items-center gap-2">
                     <button

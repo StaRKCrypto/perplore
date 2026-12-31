@@ -39,7 +39,8 @@ export function fmtTimeLocal(iso: string | undefined): string {
     hour: "2-digit",
     minute: "2-digit",
     hour12: false,
-  });
+    timeZone: "Asia/Kolkata",
+  }) + " IST";
 }
 
 export function downloadTextFile(filename: string, content: string, mime = "text/plain;charset=utf-8") {
@@ -52,4 +53,9 @@ export function downloadTextFile(filename: string, content: string, mime = "text
   a.click();
   a.remove();
   URL.revokeObjectURL(url);
+}
+
+export function reviewLabel(filename: string | undefined): string {
+  const match = String(filename || "").match(/^perplore-(?:trace|audit)-(.+)-([a-f0-9]+)\.(?:json|md)$/i);
+  return match ? match[1].toUpperCase() + " review · " + match[2] : String(filename || "Saved review");
 }

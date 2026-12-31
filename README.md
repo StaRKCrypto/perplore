@@ -142,4 +142,4 @@ Per ContextCon guidelines, reused open-source/internal utilities are disclosed h
 Issues and pull requests are welcome. Good places to start:
 
 - Improve mobile layout and keyboard navigation in the review desk.
-- Add unit tests for the journal parsing helpers in src/lib.
+- [#1 Add unit tests for the CSV parsing helpers in src/lib/csv.ts](https://github.com/StaRKCrypto/perplore/issues/1)

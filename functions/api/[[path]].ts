@@ -12,6 +12,7 @@ import {
 import { analyzeHyperliquidAccount } from "../lib/accounting";
 import { runMemoryComparison, runMultiAgentReview } from "../lib/agents";
 import { LlmConfig } from "../lib/llm";
+import { requireAdminForWrites } from "../lib/admin";
 
 type Bindings = {
   MEKO_API_KEY: string;
@@ -22,6 +23,7 @@ type Bindings = {
   LLM_API_KEY?: string;
   LLM_BASE_URL?: string;
   LLM_MODEL?: string;
+  PERPLORE_ADMIN_TOKEN?: string;
 };
 
 const app = new Hono<{ Bindings: Bindings }>().basePath("/api");
@@ -443,4 +445,15 @@ app.get("/traces/:hash", async (c) => {
   }
 });
 
-export const onRequest = handle(app);
+app.post("/admin/check", (c) => {
+  c.header("Cache-Control", "no-store");
+  return c.json({ ok: true });
+});
+
+const pagesHandler = handle(app);
+
+export const onRequest: typeof pagesHandler = async (ctx) => {
+  const denied = await requireAdminForWrites(ctx.request, ctx.env);
+  if (denied) return denied;
+  return pagesHandler(ctx);
+};

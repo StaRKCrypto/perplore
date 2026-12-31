@@ -113,6 +113,18 @@ npx wrangler pages secret put SARVAM_API_KEY --project-name perplore-stark
 
 ---
 
+## Managing Shared Memories
+
+The public demo is read-only for direct memory changes. Anyone can browse memories, run reviews, and resume checkpoints; normal reviews still save their own memories. Adding, editing, promoting, or deleting memories directly requires the server-side PERPLORE_ADMIN_TOKEN. To set it on your own deployment:
+
+```bash
+npx wrangler pages secret put PERPLORE_ADMIN_TOKEN --project-name perplore-stark
+```
+
+Then open the Memory tab and select **Admin access** to enter the token.
+
+---
+
 ## Attribution & Disclosed Reuse
 
 Per ContextCon guidelines, reused open-source/internal utilities are disclosed here:

@@ -1,3 +1,4 @@
+import { adminFetch } from "./lib/admin";
 import React, { useEffect, useState, useCallback } from "react";
 import {
   Activity,
@@ -738,7 +739,7 @@ export default function App() {
           defaultAccount={addressInput || accountSummary?.accountLabel || "owner"}
           defaultCoin={selectedCoin}
           onAddRule={async (account, coin, ruleText) => {
-            const res = await fetch("/api/memories/rule", {
+            const res = await adminFetch("/api/memories/rule", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({ account, coin, ruleText }),
@@ -749,7 +750,7 @@ export default function App() {
             await loadMemories();
           }}
           onUpdateMemory={async (id, text) => {
-            const res = await fetch(`/api/memories/${encodeURIComponent(id)}`, {
+            const res = await adminFetch(`/api/memories/${encodeURIComponent(id)}`, {
               method: "PUT",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({ text }),
@@ -760,14 +761,14 @@ export default function App() {
             await loadMemories();
           }}
           onPromoteMemory={async (id) => {
-            const res = await fetch(`/api/memories/${encodeURIComponent(id)}/promote`, { method: "POST" });
+            const res = await adminFetch(`/api/memories/${encodeURIComponent(id)}/promote`, { method: "POST" });
             const d: any = await res.json();
             if (!d.ok) throw new Error(d.error);
             showToast("Memory promoted to collective memory");
             await loadMemories();
           }}
           onDeleteMemory={async (id) => {
-            const res = await fetch(`/api/memories/${encodeURIComponent(id)}`, { method: "DELETE" });
+            const res = await adminFetch(`/api/memories/${encodeURIComponent(id)}`, { method: "DELETE" });
             const d: any = await res.json();
             if (!d.ok) throw new Error(d.error);
             showToast("Memory removed from Meko");

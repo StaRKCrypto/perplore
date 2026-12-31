@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { adminFetch, getAdminToken, setAdminToken } from "../lib/admin";
 import type { MemoryItem } from "../types";
 import { Award, Edit3, Plus, RefreshCw, Search, Trash2, Check, X } from "lucide-react";
 import { fmtTimeLocal } from "../lib/format";
@@ -32,6 +33,11 @@ export const MemoryView: React.FC<Props> = ({
   const [filterAgent, setFilterAgent] = useState<string>("all");
   const [ruleText, setRuleText] = useState("");
   const [savingRule, setSavingRule] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(() => Boolean(getAdminToken()));
+  const [showAdmin, setShowAdmin] = useState(false);
+  const [tokenInput, setTokenInput] = useState("");
+  const [adminError, setAdminError] = useState("");
+  const [checkingAdmin, setCheckingAdmin] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState("");
 
@@ -40,6 +46,36 @@ export const MemoryView: React.FC<Props> = ({
     const writer = (m.agentId || m.agent_id || m.metadata?.writer || "").toLowerCase();
     return writer.includes(filterAgent);
   });
+
+  function lockAdmin() {
+    setAdminToken("");
+    setIsAdmin(false);
+    setEditingId(null);
+    setShowAdmin(false);
+    setTokenInput("");
+  }
+
+  async function handleAdminUnlock(e: React.FormEvent) {
+    e.preventDefault();
+    const token = tokenInput.trim();
+    if (!token) return;
+    setCheckingAdmin(true);
+    setAdminError("");
+    try {
+      setAdminToken(token);
+      const res = await adminFetch("/api/admin/check", { method: "POST" });
+      if (!res.ok) throw new Error("Admin token was not accepted.");
+      setIsAdmin(true);
+      setShowAdmin(false);
+      setTokenInput("");
+    } catch {
+      setAdminToken("");
+      setIsAdmin(false);
+      setAdminError("Could not unlock admin access. Check the token and try again.");
+    } finally {
+      setCheckingAdmin(false);
+    }
+  }
 
   async function handleSaveRule(e: React.FormEvent) {
     e.preventDefault();
@@ -84,7 +120,50 @@ export const MemoryView: React.FC<Props> = ({
         </div>
       </div>
 
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.02] px-3.5 py-3 text-xs text-zinc-400">
+        <span>
+          {isAdmin
+            ? "Admin access enabled for this browser tab."
+            : "Read-only demo: shared memories can't be added, edited, promoted, or deleted directly. You can still browse memories and run reviews."}
+        </span>
+        {isAdmin ? (
+          <button type="button" onClick={lockAdmin} className="text-zinc-300 underline hover:text-white">
+            Lock admin access
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setShowAdmin(!showAdmin)}
+            className="text-zinc-300 underline hover:text-white"
+          >
+            Admin access
+          </button>
+        )}
+        {!isAdmin && showAdmin && (
+          <form onSubmit={handleAdminUnlock} className="flex w-full flex-wrap items-center gap-2">
+            <input
+              type="password"
+              aria-label="Admin token"
+              autoComplete="off"
+              value={tokenInput}
+              onChange={(e) => setTokenInput(e.target.value)}
+              placeholder="Admin token"
+              className="min-w-0 flex-1 rounded-lg border border-white/10 bg-[#08090B] px-3 py-2 text-xs text-white"
+            />
+            <button
+              type="submit"
+              disabled={checkingAdmin || !tokenInput.trim()}
+              className="rounded-lg border border-white/10 px-3 py-2 text-xs text-white disabled:opacity-50"
+            >
+              {checkingAdmin ? "Checking…" : "Unlock"}
+            </button>
+            {adminError && <span role="alert" className="w-full text-rose-300">{adminError}</span>}
+          </form>
+        )}
+      </div>
+
       {/* Add Trader Rule Form */}
+      {isAdmin && (
       <form onSubmit={handleSaveRule} className="panel-card flex flex-col gap-2 rounded-2xl p-4 sm:flex-row sm:items-center">
         <input
           type="text"
@@ -102,6 +181,8 @@ export const MemoryView: React.FC<Props> = ({
           {savingRule ? "Saving to Meko…" : "Save Rule to Meko"}
         </button>
       </form>
+
+      )}
 
       {/* Search & Filter */}
       <div className="flex flex-wrap items-center gap-2">
@@ -181,7 +262,7 @@ export const MemoryView: React.FC<Props> = ({
                     <span className="font-mono-num text-[10px] text-zinc-500">{fmtTimeLocal(m.createdAt || m.created_at)}</span>
                   </div>
 
-                  {isEditing ? (
+                  {isAdmin && isEditing ? (
                     <div className="space-y-2">
                       <textarea
                         value={editDraft}
@@ -214,6 +295,7 @@ export const MemoryView: React.FC<Props> = ({
 
                 <div className="mt-3 flex items-center justify-between border-t border-white/[0.06] pt-2.5 text-[10px] text-zinc-500">
                   <span className="font-mono-num">ID: {id.slice(0, 14)}</span>
+{isAdmin && (
                   <div className="flex items-center gap-2">
                     <button
                       onClick={() => {
@@ -242,6 +324,7 @@ export const MemoryView: React.FC<Props> = ({
                       <Trash2 className="h-3 w-3" />
                     </button>
                   </div>
+)}
                 </div>
               </div>
             );

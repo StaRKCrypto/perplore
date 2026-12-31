@@ -9,6 +9,10 @@ Built for **ContextCon: Remember Everything** (Challenge 07: **Show Your Work** 
 - **License:** MIT
 - **Safety:** Strictly **read-only** — zero wallet connections, zero signing, zero private keys, zero order execution, zero mock data.
 
+<p align="center">
+  <a href="https://perplore.stark-bot.com"><img src="assets/desk.png" alt="PerpLore review desk with the shared Meko memory graph" width="900"></a>
+</p>
+
 ---
 
 ## Why PerpLore?
@@ -132,3 +136,10 @@ Per ContextCon guidelines, reused open-source/internal utilities are disclosed h
 - Client-side perp CSV header detection and parsing in `src/lib/csv.ts` is adapted from StaRK Systems' PerpLedger parser (excluding all payments/gating/sample data).
 
 *Disclaimer: PerpLore is an educational research and trade-journaling tool. It does not connect wallets, sign transactions, execute trades, or provide financial advice.*
+
+## Contributing
+
+Issues and pull requests are welcome. Good places to start:
+
+- Improve mobile layout and keyboard navigation in the review desk.
+- Add unit tests for the journal parsing helpers in src/lib.

@@ -1,0 +1,11 @@
+name = "perplore-stark"
+compatibility_date = "2025-02-14"
+compatibility_flags = ["nodejs_compat"]
+pages_build_output_dir = "dist"
+
+[vars]
+LLM_MODEL = "sarvam-105b-conversations"
+LLM_BASE_URL = "https://api.sarvam.ai/v1"
+MEKO_MCP_URL = "https://mcp.mekodata.ai/mcp"
+MEKO_REST_URL = "https://api.mekodata.ai/api/v1"
+MEKO_DATAPACK_ID = "95883d47-e43d-4d50-b481-52bac899c031"

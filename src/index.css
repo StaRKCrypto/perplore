@@ -1,0 +1,66 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    color-scheme: dark;
+    --bg-obsidian: #08090B;
+    --bg-panel: #0E1015;
+    --bg-elevated: #141720;
+    --border-subtle: rgba(255, 255, 255, 0.08);
+    --border-strong: rgba(255, 255, 255, 0.16);
+    --accent-lime: #C8FF00;
+    --agent-scout: #38BDF8;
+    --agent-journal: #A78BFA;
+    --agent-coach: #C8FF00;
+    --agent-meko: #F59E0B;
+  }
+
+  body {
+    font-family: "Inter", system-ui, -apple-system, sans-serif;
+    background-color: var(--bg-obsidian);
+    color: #F3F4F6;
+    overflow-x: hidden;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: "Space Grotesk", "Inter", sans-serif;
+    letter-spacing: -0.02em;
+  }
+
+  .font-mono-num {
+    font-family: "JetBrains Mono", ui-monospace, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Subtle futuristic background mesh */
+.bg-grid-obsidian {
+  background-image:
+    radial-gradient(circle at 18% 0%, rgba(200, 255, 0, 0.055), transparent 38%),
+    radial-gradient(circle at 82% 8%, rgba(56, 189, 248, 0.06), transparent 40%),
+    linear-gradient(to right, rgba(255, 255, 255, 0.022) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.022) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 40px 40px, 40px 40px;
+}
+
+.panel-card {
+  background: linear-gradient(180deg, rgba(16, 19, 26, 0.92), rgba(11, 13, 18, 0.96));
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 12px 40px -20px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
+@keyframes pulse-flow {
+  0% { stroke-dashoffset: 24; }
+  100% { stroke-dashoffset: 0; }
+}
+
+.animate-edge-flow {
+  stroke-dasharray: 4 4;
+  animation: pulse-flow 1.2s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-edge-flow {
+    animation: none;
+  }
+}

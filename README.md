@@ -4,13 +4,13 @@
 
 Built for **ContextCon: Remember Everything** (Challenge 07: **Show Your Work** · also competing for **Best Use of Shared Memory**).
 
-- **Live App:** [https://perplore.stark-bot.com](https://perplore.stark-bot.com) (Cloudflare Pages mirror: [https://perplore-stark.pages.dev](https://perplore-stark.pages.dev))
+- **Live App:** [https://tools.stark-bot.com/perplore/](https://tools.stark-bot.com/perplore/) (Cloudflare Pages mirror: [https://tools.stark-bot.com/perplore/](https://tools.stark-bot.com/perplore/))
 - **Demo Video (2:50):** [Download the MP4](https://github.com/StaRKCrypto/perplore/releases/download/v1.0-contextcon/perplore-demo.mp4) · [Release page](https://github.com/StaRKCrypto/perplore/releases/tag/v1.0-contextcon)
 - **License:** MIT
 - **Safety:** Strictly **read-only** — zero wallet connections, zero signing, zero private keys, zero order execution, zero mock data.
 
 <p align="center">
-  <a href="https://perplore.stark-bot.com"><img src="assets/desk.png" alt="PerpLore review desk with the shared Meko memory graph" width="900"></a>
+  <a href="https://tools.stark-bot.com/perplore/"><img src="assets/desk.png" alt="PerpLore review desk with the shared Meko memory graph" width="900"></a>
 </p>
 
 ---
